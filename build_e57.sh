@@ -80,6 +80,20 @@ cmake_arch_flag="${cmake_arch_flag#;}"
 
 step() { printf "\n\033[1;36m==> %s\033[0m\n" "$*"; }
 
+source "${ROOT}/scripts/lib.sh"
+
+# A dangling symlink makes SwiftPM refuse the archive ("symlink ... points
+# outside of the archive" / extraction failure), so fail before zipping.
+assert_no_dangling_links() {
+    local dangling
+    dangling="$(find "$1" -type l ! -exec test -e {} \; -print)"
+    if [ -n "${dangling}" ]; then
+        echo "dangling symlinks in $1:" >&2
+        echo "${dangling}" >&2
+        exit 1
+    fi
+}
+
 # ────────────────────────────────────────────────────────────────────
 # macOS slice (phases 1–8). iOS slices, when added, get a sibling
 # build_ios_slice() that produces a static E57Format.framework with
@@ -236,13 +250,11 @@ XERCES_LICENSE="$(find "${XERCES_SRC}" -maxdepth 1 -type f -iname 'license*' | h
 ############################################
 step "6/9  Bundle xerces-c into the framework + fix rpaths"
 ############################################
-search_flags=( "-s" "${XERCES_PREFIX}/lib" )
-
 cd "${STAGE}"
-dylibbundler -od -b -x "./E57Format.framework/Versions/A/E57Format" \
-    -d "./E57Format.framework/Versions/A/Libraries/" \
-    -p "@loader_path/Libraries/" \
-    "${search_flags[@]}"
+run_dylibbundler "./E57Format.framework/Versions/A/E57Format" \
+    "./E57Format.framework/Versions/A/Libraries/" \
+    "@loader_path/Libraries/" \
+    "${XERCES_PREFIX}/lib"
 
 # Dedupe LC_RPATH entries (cmake + dylibbundler both add them).
 dedupe_rpath() {
@@ -458,6 +470,7 @@ fi
 cd "${OUTPUT_DIR}"
 ZIP="E57Format.xcframework.zip"
 rm -f "${ZIP}"
+assert_no_dangling_links "E57Format.xcframework"
 ditto -c -k --sequesterRsrc --keepParent E57Format.xcframework "${ZIP}"
 
 CHECKSUM=""
@@ -470,6 +483,7 @@ CHECKSUM_IOS=""
 if [ -n "${XC_OUT_IOS}" ]; then
     ZIP_IOS="E57Format-ios.xcframework.zip"
     rm -f "${ZIP_IOS}"
+    assert_no_dangling_links "E57Format-ios.xcframework"
     ditto -c -k --sequesterRsrc --keepParent E57Format-ios.xcframework "${ZIP_IOS}"
     command -v swift >/dev/null 2>&1 && \
         CHECKSUM_IOS="$(swift package compute-checksum "${ZIP_IOS}")"

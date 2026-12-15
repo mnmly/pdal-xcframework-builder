@@ -77,6 +77,20 @@ export CPLUS_INCLUDE_PATH="/opt/homebrew/include:${CPLUS_INCLUDE_PATH:-}"
 
 step() { printf "\n\033[1;36m==> %s\033[0m\n" "$*"; }
 
+source "${ROOT}/scripts/lib.sh"
+
+# A dangling symlink makes SwiftPM refuse the archive ("symlink ... points
+# outside of the archive" / extraction failure), so fail before zipping.
+assert_no_dangling_links() {
+    local dangling
+    dangling="$(find "$1" -type l ! -exec test -e {} \; -print)"
+    if [ -n "${dangling}" ]; then
+        echo "dangling symlinks in $1:" >&2
+        echo "${dangling}" >&2
+        exit 1
+    fi
+}
+
 ############################################
 step "1/8  Fetch PDAL ${PDAL_VERSION}"
 ############################################
@@ -288,16 +302,16 @@ fi
 ############################################
 step "5/8  Bundle dylib deps + fix rpaths"
 ############################################
-search_flags=()
+search_dirs=()
 for p in ${DYLIBBUNDLER_SEARCH_PATHS}; do
-    [ -d "$p" ] && search_flags+=("-s" "$p")
+    [ -d "$p" ] && search_dirs+=("$p")
 done
 
 cd "${STAGE}"
-dylibbundler -od -b -x "./pdalcpp.framework/Versions/A/pdalcpp" \
-    -d "./pdalcpp.framework/Versions/A/Libraries/" \
-    -p "@loader_path/Libraries/" \
-    "${search_flags[@]}"
+run_dylibbundler "./pdalcpp.framework/Versions/A/pdalcpp" \
+    "./pdalcpp.framework/Versions/A/Libraries/" \
+    "@loader_path/Libraries/" \
+    "${search_dirs[@]}"
 
 # Dedupe duplicate `@loader_path/Libraries/` rpaths anywhere they appear.
 # ld errors on duplicate LC_RPATH when the framework is consumed downstream.
@@ -704,6 +718,7 @@ fi
 cd "${OUTPUT_DIR}"
 ZIP="pdalcpp.xcframework.zip"
 rm -f "${ZIP}"
+assert_no_dangling_links "pdalcpp.xcframework"
 ditto -c -k --sequesterRsrc --keepParent pdalcpp.xcframework "${ZIP}"
 
 CHECKSUM=""
@@ -716,6 +731,7 @@ CHECKSUM_IOS=""
 if [ -n "${XC_OUT_IOS}" ]; then
     ZIP_IOS="pdalcpp-ios.xcframework.zip"
     rm -f "${ZIP_IOS}"
+    assert_no_dangling_links "pdalcpp-ios.xcframework"
     ditto -c -k --sequesterRsrc --keepParent pdalcpp-ios.xcframework "${ZIP_IOS}"
     command -v swift >/dev/null 2>&1 && \
         CHECKSUM_IOS="$(swift package compute-checksum "${ZIP_IOS}")"
