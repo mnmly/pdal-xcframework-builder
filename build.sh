@@ -551,6 +551,10 @@ PY
         -I"${SRC_DIR}/vendor"
         -I"${SRC_DIR}/vendor/nlohmann"
         -I"${plugin_src}"
+        # PDAL 2.10.2's E57Reader includes arbiter.hpp, which includes
+        # <curl/curl.h> unconditionally. macOS finds it in the SDK; the
+        # iOS SDK has no curl, so use the headers of our cross-built one.
+        -I"${curl_prefix}/include"
     )
     local plugin_files=( E57Reader.cpp E57Writer.cpp Scan.cpp Utils.cpp Uuid.cpp )
     for src in "${plugin_files[@]}"; do

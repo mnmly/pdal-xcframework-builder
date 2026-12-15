@@ -22,13 +22,13 @@ e57-release: check-e57-version
 
 check-version:
 	@if [ -z "$(PDAL_VERSION)" ]; then \
-		echo "Usage: make PDAL_VERSION=2.10.1 [xcframework|release]"; \
+		echo "Usage: make PDAL_VERSION=2.10.2 [xcframework|release]"; \
 		exit 1; \
 	fi
 
 check-e57-version:
 	@if [ -z "$(LIBE57_VERSION)" ]; then \
-		echo "Usage: make LIBE57_VERSION=3.3.0 [e57-xcframework|e57-release]"; \
+		echo "Usage: make LIBE57_VERSION=3.5.0 [e57-xcframework|e57-release]"; \
 		exit 1; \
 	fi
 
